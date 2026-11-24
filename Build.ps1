@@ -43,12 +43,12 @@ if ($Target -eq 'App') {
     )
     if ($PackagePath) {
         $package = (Resolve-Path -LiteralPath $PackagePath).Path
-        if ([IO.Path]::GetFileName($package) -ne 'texture-lite-v2.rpf') {
-            throw 'This version of the app embeds texture-lite-v2.rpf. Import the Color RPF directly in Rejoin.'
+        if ([IO.Path]::GetFileName($package) -ne 'texture-lite-color-v3.rpf') {
+            throw 'This version of the app embeds texture-lite-color-v3.rpf.'
         }
-        $options += "/resource:$package,texture-lite-v2.rpf"
+        $options += "/resource:$package,texture-lite-color-v3.rpf"
     }
-    $options += @("$app\App.cs", "$app\Profiles.cs", "$app\ReduxPackage.cs")
+    $options += @("$app\App.cs", "$app\Profiles.cs", "$app\ReduxPackage.cs", "$app\ScreenModes.cs")
     Invoke-Compiler -Options $options
     Write-Output $exe
     return

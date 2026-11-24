@@ -10,8 +10,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Rejoin FPS")]
 [assembly: System.Reflection.AssemblyDescription("Пресеты графики GTA V для Rejoin")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
 
 namespace RejoinFps
 {
@@ -288,6 +288,8 @@ namespace RejoinFps
             Place(this, new Art(false), 28, 22, 42, 42);
             TextAt(this, "Rejoin FPS", Theme.Title, Theme.Text, Theme.Page, 82, 17, 300, 30);
             TextAt(this, "ПРЕСЕТЫ ГРАФИКИ GTA V", Theme.Small, Theme.Muted, Theme.Page, 83, 49, 310, 19);
+            Button screenButton = ButtonAt(this, "Экран", 505, 24, 91, 38);
+            screenButton.Click += delegate { ShowScreen(); };
             Button colorButton = ButtonAt(this, "Цвет", 608, 24, 88, 38);
             colorButton.Click += delegate { ChooseColor(colorButton); };
             Button redux = ButtonAt(this, "Редукс", 708, 24, 114, 38);
@@ -794,6 +796,158 @@ namespace RejoinFps
             menu.Show(anchor, new Point(0, anchor.Height));
         }
 
+        private static ComboBox ScreenPicker(Form form, string label, int x, int y, int width)
+        {
+            return Place(form, new ComboBox {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                BackColor = Theme.Field, ForeColor = Theme.Text, Font = Theme.Body,
+                AccessibleName = label, MaxDropDownItems = 10
+            }, x, y, width, 30);
+        }
+
+        private void ShowScreen()
+        {
+            if (file == null || !file.IsXml)
+            {
+                MessageBox.Show(this, "Запусти Rejoin один раз, затем выбери его gta5_settings.xml.",
+                    "Настройки экрана", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            DisplayMode current;
+            try { current = file.ReadDisplay(); }
+            catch (Exception error)
+            {
+                if (!IsFileError(error)) throw;
+                MessageBox.Show(this, error.Message, "Настройки экрана", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (var dialog = new Form {
+                Text = "Экран Rejoin", StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+                ShowInTaskbar = false, BackColor = Theme.Page, ForeColor = Theme.Text, Icon = Icon,
+                AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96, 96),
+                ClientSize = new Size(532, 365)
+            })
+            {
+                TextAt(dialog, "Экран Rejoin", Theme.Title, Theme.Text, Theme.Page, 20, 12, 492, 36);
+                Label currentLabel = TextAt(dialog, "В файле: " + current, Theme.Small, Theme.Muted,
+                    Theme.Page, 21, 51, 492, 24);
+                TextAt(dialog, "Монитор для подбора разрешений", Theme.Small, Theme.Muted, Theme.Page, 21, 83, 492, 22);
+                ComboBox monitor = ScreenPicker(dialog, "Монитор для подбора разрешений", 21, 108, 490);
+
+                TextAt(dialog, "Формат", Theme.Small, Theme.Muted, Theme.Page, 21, 145, 492, 22);
+                Button[] aspects = {
+                    ButtonAt(dialog, "16:9", 21, 171, 154, 36),
+                    ButtonAt(dialog, "16:10", 189, 171, 154, 36),
+                    ButtonAt(dialog, "4:3", 357, 171, 154, 36)
+                };
+                int[] horizontal = { 16, 16, 4 };
+                int[] vertical = { 9, 10, 3 };
+                int active = 0;
+                for (int i = 0; i < aspects.Length; i++)
+                    if (current.Width * vertical[i] == current.Height * horizontal[i]) active = i;
+
+                TextAt(dialog, "Разрешение и частота", Theme.Small, Theme.Muted, Theme.Page, 21, 216, 492, 22);
+                ComboBox modes = ScreenPicker(dialog, "Разрешение и частота", 21, 241, 490);
+                Label result = TextAt(dialog, "", Theme.Small, Theme.Muted, Theme.Page, 21, 278, 490, 22);
+                Button scaling = ButtonAt(dialog, "Как растянуть", 21, 314, 158, 36);
+                Button save = ButtonAt(dialog, "Применить экран", 326, 314, 185, 36, true);
+                scaling.Click += delegate {
+                    MessageBox.Show(dialog,
+                        "Панель управления NVIDIA → Дисплей → Регулировка размера и положения рабочего стола.\n\n" +
+                        "Выбери нужный монитор, на вкладке масштабирования поставь «Во весь экран» и «ГП». " +
+                        "Если есть галочка переопределения режима масштабирования игры, включи её и нажми «Применить».",
+                        "Растяжение на весь экран", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                };
+
+                Screen[] screens = Screen.AllScreens;
+                for (int i = 0; i < screens.Length; i++)
+                {
+                    Screen device = screens[i];
+                    monitor.Items.Add("Экран " + (i + 1) + " · " + device.Bounds.Width + "×" +
+                        device.Bounds.Height + (device.Primary ? " · основной" : ""));
+                }
+                Action refresh = delegate
+                {
+                    modes.Items.Clear();
+                    for (int i = 0; i < aspects.Length; i++) PaintButton(aspects[i], false, i == active);
+                    if (monitor.SelectedIndex >= 0)
+                    {
+                        Screen device = screens[monitor.SelectedIndex];
+                        var choices = ScreenModes.ForAspect(ScreenModes.Read(device.DeviceName), horizontal[active],
+                            vertical[active], device.Bounds.Width, device.Bounds.Height, current.RefreshRate);
+                        modes.Items.AddRange(choices.Cast<object>().ToArray());
+                        if (choices.Count != 0)
+                            modes.SelectedIndex = Math.Max(0, choices.FindIndex(choice => choice.Matches(current)));
+                    }
+                    result.ForeColor = Theme.Muted;
+                    result.Text = modes.Items.Count == 0 ? "Монитор не сообщает режимы этого формата." :
+                        "Полноэкранный режим · с резервной копией.";
+                    save.Enabled = modes.SelectedItem != null;
+                };
+                for (int i = 0; i < aspects.Length; i++)
+                {
+                    int index = i;
+                    aspects[i].Click += delegate { active = index; refresh(); };
+                }
+                monitor.SelectedIndexChanged += delegate { refresh(); };
+                if (screens.Length != 0)
+                    monitor.SelectedIndex = Math.Max(0, Array.FindIndex(screens, device => device.Primary));
+                else refresh();
+
+                save.Click += delegate
+                {
+                    var mode = modes.SelectedItem as DisplayMode;
+                    if (mode == null) return;
+                    if (!GameClosed())
+                    {
+                        result.ForeColor = Theme.Warning;
+                        result.Text = "Закрой игру, чтобы сохранить экранный режим.";
+                        return;
+                    }
+                    try
+                    {
+                        if (!ScreenModes.Read(screens[monitor.SelectedIndex].DeviceName).Any(item => item.Matches(mode)))
+                        {
+                            refresh();
+                            result.ForeColor = Theme.Warning;
+                            result.Text = "Монитор изменился. Выбери режим заново.";
+                            return;
+                        }
+                        Preview changes = file.ReadDisplay(mode);
+                        if (changes.Count == 0)
+                        {
+                            result.ForeColor = Theme.Accent;
+                            result.Text = "Этот полноэкранный режим уже сохранён.";
+                            return;
+                        }
+                        if (!file.Apply(changes))
+                        {
+                            result.ForeColor = Theme.Warning;
+                            result.Text = "Файл изменился. Повтори применение.";
+                            return;
+                        }
+                        current = mode;
+                        currentLabel.Text = "В файле: " + current;
+                        RefreshBackups(true);
+                        RefreshPreview();
+                        SetStatus("Экранный режим сохранён", mode + " · полноэкранный режим.", Theme.Accent);
+                        result.ForeColor = Theme.Accent;
+                        result.Text = "Сохранено. Запусти Rejoin.";
+                    }
+                    catch (Exception error)
+                    {
+                        if (!IsFileError(error)) throw;
+                        result.ForeColor = Theme.Error;
+                        result.Text = error.Message;
+                    }
+                    tooltips.SetToolTip(result, result.Text);
+                };
+                dialog.ShowDialog(this);
+            }
+        }
+
         private void ShowRedux()
         {
             string exported = null;
@@ -805,14 +959,14 @@ namespace RejoinFps
                 ClientSize = new Size(530, 326)
             })
             {
-                TextAt(guide, "Texture Lite v2", Theme.Title, Theme.Accent, Theme.Page, 20, 13, 490, 35);
+                TextAt(guide, "Texture Lite Color v3", Theme.Title, Theme.Accent, Theme.Page, 20, 13, 490, 35);
                 TextAt(guide, "142 облегчённые текстуры дорог, грунта и фасадов.", Theme.Body,
                     Theme.Text, Theme.Page, 21, 51, 487, 26);
                 var card = Place(guide, new Card(Theme.Card), 20, 88, 490, 95);
                 TextAt(card, "Добавь новый файл через лаунчер", Theme.Section, Theme.Text, Theme.Card, 14, 9, 461, 26);
                 TextAt(card, "Модификации → Свои моды → Добавить мод → Файл .rpf", Theme.Body,
                     Theme.Text, Theme.Card, 14, 37, 460, 22);
-                TextAt(card, "Отключи старый TextureLite, выбери texture-lite-v2.rpf.", Theme.Small,
+                TextAt(card, "Отключи старый Texture Lite и выбери новый RPF.", Theme.Small,
                     Theme.Muted, Theme.Card, 14, 63, 458, 21);
 
                 TextAt(guide, "Масштаб изображения при 1920×1080", Theme.Section, Theme.Text,
@@ -832,7 +986,7 @@ namespace RejoinFps
                 save.Click += delegate
                 {
                     using (var folder = new FolderBrowserDialog {
-                        Description = "Выбери папку для texture-lite-v2.rpf.",
+                        Description = "Выбери папку для " + ReduxPackage.FileName + ".",
                         SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
                     })
                     {

@@ -5,7 +5,7 @@ namespace RejoinFps
 {
     internal static class ReduxPackage
     {
-        internal const string FileName = "texture-lite-v2.rpf";
+        internal const string FileName = "texture-lite-color-v3.rpf";
 
         internal static string Export(string parent)
         {

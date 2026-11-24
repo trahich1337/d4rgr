@@ -1,0 +1,16 @@
+/.build/
+/dist/
+.idea/
+.vs/
+__pycache__/
+*.rpf
+*.ytd
+*.exe
+*.dll
+*.pdb
+*.log
+*.dmp
+*.bak
+.env
+userconfig.yml
+gta5_settings.xml

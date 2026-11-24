@@ -196,6 +196,62 @@ namespace RejoinFps
             return ReadArguments(original, balanced);
         }
 
+        internal DisplayMode ReadDisplay()
+        {
+            byte[] original;
+            XmlDocument document = ReadDisplayDocument(out original);
+            return new DisplayMode(VideoNumber(document, "ScreenWidth"), VideoNumber(document, "ScreenHeight"),
+                VideoNumber(document, "RefreshRate"));
+        }
+
+        internal Preview ReadDisplay(DisplayMode mode)
+        {
+            if (mode == null || mode.Width <= 0 || mode.Height <= 0 || mode.RefreshRate <= 0)
+                throw new ArgumentException("Сначала выбери поддерживаемое разрешение.");
+
+            byte[] original;
+            XmlDocument document = ReadDisplayDocument(out original);
+            var changes = new List<Change>();
+            SetVideoValue(document, changes, "ScreenWidth", mode.Width);
+            SetVideoValue(document, changes, "ScreenHeight", mode.Height);
+            SetVideoValue(document, changes, "RefreshRate", mode.RefreshRate);
+            SetVideoValue(document, changes, "Windowed", 0);
+            SetVideoValue(document, changes, "AspectRatio", 0, false);
+            return SaveXmlPreview(document, original, changes);
+        }
+
+        private XmlDocument ReadDisplayDocument(out byte[] original)
+        {
+            if (!IsXml) throw new InvalidOperationException("Для настройки экрана нужен XML-профиль Rejoin.");
+            original = ReadCurrent();
+            if (original == null) throw new IOException("Файл настроек не найден.");
+            return ParseXml(original);
+        }
+
+        private static int VideoNumber(XmlDocument document, string key)
+        {
+            var node = document.SelectSingleNode("/Settings/video/" + key + "/@value");
+            int number;
+            if (node == null || !int.TryParse(node.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
+                throw new InvalidDataException("Файл настроек не содержит значения " + key + ".");
+            return number;
+        }
+
+        private static void SetVideoValue(XmlDocument document, List<Change> changes, string key, int number,
+                                          bool required = true)
+        {
+            var node = document.SelectSingleNode("/Settings/video/" + key + "/@value");
+            if (node == null)
+            {
+                if (required) throw new InvalidDataException("Файл настроек не содержит значения " + key + ".");
+                return;
+            }
+            string target = number.ToString(CultureInfo.InvariantCulture);
+            var change = new Change(new Setting(key, key, null, target, null), node.Value, target, true);
+            if (change.Changed) node.Value = target;
+            changes.Add(change);
+        }
+
         internal byte[] ReadCurrent()
         {
             try { return ReadSmallFile(Path); }
@@ -258,6 +314,11 @@ namespace RejoinFps
                 changes.Add(change);
                 if (change.Changed) value.Value = target;
             }
+            return SaveXmlPreview(document, bytes, changes);
+        }
+
+        private static Preview SaveXmlPreview(XmlDocument document, byte[] bytes, List<Change> changes)
+        {
             if (!changes.Any(change => change.Changed)) return new Preview(bytes, bytes, changes);
             using (var stream = new MemoryStream())
             {
